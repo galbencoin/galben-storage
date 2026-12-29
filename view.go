@@ -7,5 +7,7 @@ type View[V any] interface {
 	Put(key string, value V) View[V]
 	Delete(key string) View[V]
 	// Range visits [start,end) in ascending order until visit returns false.
+	// No end value denotes an unbounded range. For example, "\xff" excludes
+	// all keys starting with byte 0xff.
 	Range(start, end string, visit func(string, V) bool)
 }
