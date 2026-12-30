@@ -2,6 +2,8 @@
 // Stored values must be immutable. Every edit returns an independent view.
 package storage
 
+// View is the port that state code depends on. Implementations decide how the
+// entries are held, and galben-storage-memory provides the default adapter.
 type View[V any] interface {
 	Get(key string) (V, bool)
 	Put(key string, value V) View[V]
