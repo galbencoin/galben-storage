@@ -33,14 +33,17 @@ The `files` package (`galben.org/node/internal/storage/files`) handles the small
 | Function | Behavior |
 | --- | --- |
 | `Publish(path, prefix, data, replace)` | Writes and syncs a temporary file with mode 0600, places it under `path` in one step and syncs the directory. Without `replace`, an existing file is kept and the error matches `fs.ErrExist`. |
+| `CreatePrivate(path)` | Creates an empty private file, opened to append. If the file exists, the error matches `fs.ErrExist`. |
 | `StatPrivate(path)` | Describes a private file without opening it or following links. |
 | `ReadPrivate(path, minimum, maximum)` | Reads a complete file within the size limits. It checks the type and the permissions before and after opening it. |
 | `SyncDir(path)` | Persists the entries of a directory. It is a no-op on Windows. |
 
-- `ErrPrivate` reports a file that is not regular, that other users can access or that was replaced while it was being opened. Windows has no permission bits, so there only the type is checked.
+- `ErrPrivate` reports a file that is not regular, that other users can access or that was replaced while it was being opened.
 - `ErrSize` reports a file outside the accepted sizes.
 - `Publish` also reports whether `path` already holds the new data. If the result is true and there is an error, a power failure could still undo the publication.
 - The caller must clear the data that it reads and keep the directory under its control.
+- Windows has no permission bits, so there the access control list replaces them. New files give access only to the current user, `SYSTEM` and `Administrators`. A file that belongs or gives access to anyone else returns `ErrPrivate`. The volume must support access control lists, like NTFS.
+- Windows cannot synchronize directories, so `Publish` asks it to write the move to disk before returning. It retries for one second if another program, such as an antivirus, has the file open.
 
 `galben-storage-blockfile`, `galben-p2p-discovery` and `galben-node` use this package. `galben-wallet` and `galben-daemon` reach it through `galben.org/node/walletapi`.
 
@@ -88,7 +91,7 @@ func countRange[V any](v storage.View[V], start, end string) int {
 
 - Go 1.27.4 or later, as specified in `go.mod`.
 
-The module has no dependencies. No sibling repositories or Go workspace are required to build it.
+The only dependency is `golang.org/x/sys`, which only the Windows code uses. No sibling repositories or Go workspace are required to build the module.
 
 ## Build
 
@@ -106,7 +109,7 @@ Run from this repository directory:
 GOWORK=off go test ./...
 ```
 
-The tests cover the `files` package. The `View` interface is tested through its implementation in `galben-storage-memory`.
+The tests cover the `files` package. `platform_windows_test.go` checks the access control lists and only runs on Windows. The `View` interface is tested through its implementation in `galben-storage-memory`.
 
 ## License
 

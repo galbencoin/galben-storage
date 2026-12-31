@@ -29,10 +29,9 @@ var (
 // The result reports whether path already holds the new data. If it comes with
 // an error, a power failure could still undo the publication.
 func Publish(path, prefix string, data []byte, replace bool) (published bool, err error) {
-	// A link fails if the destination exists. A rename replaces it atomically.
-	place := os.Link
+	place := linkFile
 	if replace {
-		place = os.Rename
+		place = replaceFile
 	}
 	return publish(path, prefix, data, place, SyncDir)
 }
@@ -40,7 +39,7 @@ func Publish(path, prefix string, data []byte, replace bool) (published bool, er
 // publish receives its last system calls so that tests can simulate failures.
 func publish(path, prefix string, data []byte, place func(string, string) error, syncDir func(string) error) (bool, error) {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, prefix+"*")
+	f, err := createTemp(dir, prefix)
 	if err != nil {
 		return false, err
 	}
@@ -75,7 +74,8 @@ func SyncDir(path string) error {
 }
 
 // private reports whether a file is regular and only its owner can access it.
-// Windows has no permission bits, so there it only checks the type.
+// Windows has no permission bits, so there checkPath and checkFile examine the
+// access control list.
 func private(info fs.FileInfo) bool {
 	return info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode().Perm()&0077 == 0)
 }
@@ -89,6 +89,9 @@ func StatPrivate(path string) (fs.FileInfo, error) {
 	}
 	if !private(info) {
 		return nil, ErrPrivate
+	}
+	if err := checkPath(path); err != nil {
+		return nil, err
 	}
 	return info, nil
 }
@@ -116,6 +119,9 @@ func ReadPrivate(path string, minimum, maximum int) ([]byte, fs.FileInfo, error)
 	}
 	if !os.SameFile(info, opened) || !private(opened) {
 		return nil, nil, ErrPrivate
+	}
+	if err := checkFile(f); err != nil {
+		return nil, nil, err
 	}
 	// The extra byte detects a file that has grown.
 	data := make([]byte, maximum+1)
