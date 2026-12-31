@@ -1,6 +1,6 @@
 # galben-storage
 
-Defines the common immutable, ordered storage view interface for Galben.
+Defines the common immutable, ordered storage view interface for Galben, and publishes and reads its private files.
 
 This repository is an internal Go module of the Galben node (`galben.org/node/internal/storage`).
 
@@ -9,6 +9,7 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 - Generic key-value storage abstraction
 - Independent views for insertions and deletions
 - Ordered range iteration
+- Atomic publication and checked reading of private files
 
 ## Interface
 
@@ -24,6 +25,24 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 Every edit returns an independent view and leaves the original unchanged. Stored values must be immutable, because views can share them.
 
 `galben-storage-memory` implements this interface. `galben-state` uses it for account records and block headers.
+
+## Private files
+
+The `files` package (`galben.org/node/internal/storage/files`) handles the small files that hold keys, seeds and wallets.
+
+| Function | Behavior |
+| --- | --- |
+| `Publish(path, prefix, data, replace)` | Writes and syncs a temporary file with mode 0600, places it under `path` in one step and syncs the directory. Without `replace`, an existing file is kept and the error matches `fs.ErrExist`. |
+| `StatPrivate(path)` | Describes a private file without opening it or following links. |
+| `ReadPrivate(path, minimum, maximum)` | Reads a complete file within the size limits. It checks the type and the permissions before and after opening it. |
+| `SyncDir(path)` | Persists the entries of a directory. It is a no-op on Windows. |
+
+- `ErrPrivate` reports a file that is not regular, that other users can access or that was replaced while it was being opened. Windows has no permission bits, so there only the type is checked.
+- `ErrSize` reports a file outside the accepted sizes.
+- `Publish` also reports whether `path` already holds the new data. If the result is true and there is an error, a power failure could still undo the publication.
+- The caller must clear the data that it reads and keep the directory under its control.
+
+`galben-storage-blockfile`, `galben-p2p-discovery` and `galben-node` use this package. `galben-wallet` and `galben-daemon` reach it through `galben.org/node/walletapi`.
 
 ## Flow
 
@@ -79,7 +98,15 @@ Run from this repository directory:
 GOWORK=off go build ./...
 ```
 
-This module only declares an interface and has no tests of its own. The implementation is tested in `galben-storage-memory`.
+## Testing
+
+Run from this repository directory:
+
+```sh
+GOWORK=off go test ./...
+```
+
+The tests cover the `files` package. The `View` interface is tested through its implementation in `galben-storage-memory`.
 
 ## License
 
